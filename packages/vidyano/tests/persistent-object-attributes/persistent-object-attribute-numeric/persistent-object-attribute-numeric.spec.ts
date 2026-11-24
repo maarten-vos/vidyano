@@ -1012,6 +1012,129 @@ test.describe('Decimal with Unit After (Weight)', () => {
     });
 });
 
+test.describe('Decimal with Percent Format', () => {
+    async function attributeValue(component: Locator): Promise<string | null> {
+        const componentId = await component.getAttribute('id');
+        return await sharedPage.evaluate((id) => (window as any).attributeMap[id].value?.toString() ?? null, componentId);
+    }
+
+    test('read mode shows the server formatted percent', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercent');
+
+        await expect(component.locator('vi-sensitive > span')).toContainText('50');
+        await expect(component.locator('vi-sensitive > span')).toContainText('%');
+    });
+
+    test('edits the stored fraction as a percent with the percent symbol after it', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercent');
+
+        await beginEdit(sharedPage, component);
+
+        await expect(component.locator('input')).toHaveValue('50');
+        await expect(component.locator('span.after')).toHaveText('%');
+        await expect(component.locator('span.before')).toHaveCount(0);
+    });
+
+    test('stores the typed percent as a fraction (12.5 -> 0.125)', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercent');
+
+        await beginEdit(sharedPage, component);
+
+        const input = component.locator('input');
+        await input.fill('12.5');
+        await input.blur();
+
+        await expect(input).toHaveValue('12.5');
+        expect(await attributeValue(component)).toBe('0.125');
+    });
+
+    test('saves 50 as 0.5 and shows it as 50 again', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercent');
+
+        await beginEdit(sharedPage, component);
+
+        const input = component.locator('input');
+        await input.fill('75');
+        await input.blur();
+        expect(await attributeValue(component)).toBe('0.75');
+
+        await input.fill('50');
+        await input.blur();
+        await save(sharedPage, component);
+        expect(await attributeValue(component)).toBe('0.5');
+        await expect(component.locator('vi-sensitive > span')).toContainText('50');
+
+        await beginEdit(sharedPage, component);
+        await expect(component.locator('input')).toHaveValue('50');
+    });
+
+    test('keeps a trailing separator and trailing zeros while focused', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercent');
+
+        await beginEdit(sharedPage, component);
+
+        const input = component.locator('input');
+        await input.fill('12.');
+        await expect(input).toHaveValue('12.');
+        expect(await attributeValue(component)).toBe('0.12');
+
+        await input.fill('12.50');
+        await expect(input).toHaveValue('12.50');
+        expect(await attributeValue(component)).toBe('0.125');
+    });
+
+    test('reverts unparsable text and keeps the stored fraction', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercent');
+
+        await beginEdit(sharedPage, component);
+
+        const input = component.locator('input');
+        await input.fill('abc');
+
+        await expect(input).toHaveValue('50');
+        expect(await attributeValue(component)).toBe('0.5');
+    });
+
+    test('a lowercase p edits a nullable fraction as a percent (0.07 -> 7)', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'NullableDecimalPercent');
+
+        await beginEdit(sharedPage, component);
+
+        const input = component.locator('input');
+        await expect(input).toHaveValue('7');
+        await expect(component.locator('span.after')).toHaveText('%');
+
+        await input.fill('3');
+        await input.blur();
+
+        await expect(input).toHaveValue('3');
+        expect(await attributeValue(component)).toBe('0.03');
+    });
+
+    test('text after the format replaces the percent symbol', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalPercentWithUnit');
+
+        await beginEdit(sharedPage, component);
+
+        await expect(component.locator('input')).toHaveValue('25');
+        await expect(component.locator('span.after')).toHaveText('pct');
+    });
+
+    test('a non-percent format stores the typed value unscaled', async () => {
+        const component = await setupAttribute(sharedPage, 'vi-persistent-object-attribute-numeric', 'DecimalWeight');
+
+        await beginEdit(sharedPage, component);
+
+        const input = component.locator('input');
+        await expect(input).toHaveValue('75.5');
+
+        await input.fill('50');
+        await input.blur();
+
+        expect(await attributeValue(component)).toBe('50');
+    });
+});
+
 test.describe('Numeric Input Validation', () => {
 
     test.describe('Int32 - Invalid Input Rejection', () => {

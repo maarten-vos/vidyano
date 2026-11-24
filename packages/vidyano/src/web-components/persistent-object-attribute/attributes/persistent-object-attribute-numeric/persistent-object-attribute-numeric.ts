@@ -40,7 +40,7 @@ export class PersistentObjectAttributeNumeric extends PersistentObjectAttribute 
         if (displayFormat) {
             const groups = /^([^{]*)({.+?})(.*)$/.exec(displayFormat);
             this.unitBefore = groups[1];
-            this.unitAfter = groups[3];
+            this.unitAfter = groups[3] || (this.#isPercent() ? Vidyano.CultureInfo.currentCulture.numberFormat.percentSymbol : groups[3]);
         }
         else {
             this.unitBefore = null;
@@ -77,8 +77,7 @@ export class PersistentObjectAttributeNumeric extends PersistentObjectAttribute 
                 return;
             }
 
-            const attributeValue = this.attribute.value.toString();
-            let newDisplayValue = this.#unNormalize(attributeValue);
+            let newDisplayValue = this.#toInputText(this.attribute.value);
 
             // If focused and input has trailing separator or trailing zeros, preserve them in the display value
             // This allows users to type decimal numbers like "123.45" or "150.10" without formatting being applied mid-typing
@@ -160,7 +159,7 @@ export class PersistentObjectAttributeNumeric extends PersistentObjectAttribute 
             }
 
             // When creating BigNumber, use validated value (without trailing separator if focused)
-            const bigNumberValue = !String.isNullOrEmpty(valueToValidate) ? new BigNumber(valueToValidate) : null;
+            const bigNumberValue = this.#toAttributeValue(valueToValidate);
 
             // Only update attribute if the actual numeric value changed
             // This prevents overwriting trailing decimal separators when the number itself hasn't changed
@@ -215,7 +214,7 @@ export class PersistentObjectAttributeNumeric extends PersistentObjectAttribute 
         // If the value has changed and triggers refresh, we need to refresh on blur
         if (this.attribute.isValueChanged && this.attribute.triggersRefresh) {
             // Parse to BigNumber for proper setValue call
-            const bigNumberValue = !String.isNullOrEmpty(normalizedValue) ? new BigNumber(normalizedValue) : null;
+            const bigNumberValue = this.#toAttributeValue(normalizedValue);
 
             // Use setValue with allowRefresh=true to trigger server refresh
             // This will cause _attributeValueChanged to be called, which will sync back
@@ -226,8 +225,8 @@ export class PersistentObjectAttributeNumeric extends PersistentObjectAttribute 
             try {
                 this.#attributeValueChangedBlock = true;
 
-                const attributeValue = this.attribute.value ? this.attribute.value.toString() : ((this.attribute.isRequired && !this.#isNullable) || this.value ? "0" : "");
-                const newDisplayValue = this.#unNormalize(attributeValue);
+                const attributeValue = this.attribute.value ? this.attribute.value : ((this.attribute.isRequired && !this.#isNullable) || this.value ? "0" : "");
+                const newDisplayValue = attributeValue ? this.#toInputText(attributeValue) : "";
 
                 if (this.value !== newDisplayValue)
                     this.value = newDisplayValue;
@@ -247,6 +246,28 @@ export class PersistentObjectAttributeNumeric extends PersistentObjectAttribute 
 
         input.selectionStart = 0;
         input.selectionEnd = input.value.length;
+    }
+
+    // A `P` spec in the display format ({0:P}, {0:p2}) shows the stored fraction as a percent, so the field edits
+    // it as one: 0.5 is edited as 50. Only decimal types qualify, since a typed percent rarely is a whole fraction.
+    #isPercent(): boolean {
+        const displayFormat = this.attribute?.getTypeHint("displayformat", null, null);
+        return !!displayFormat && /{[^:}]*:\s*p\d*\s*}/i.test(displayFormat) && this._allowsDecimal();
+    }
+
+    // The input text for a stored value, in the culture's decimal separator.
+    #toInputText(value: BigNumber | number | string): string {
+        const text = this.#isPercent() ? new BigNumber(value).shiftedBy(2).toFixed() : value.toString();
+        return this.#unNormalize(text);
+    }
+
+    // The value to store for a validated input text that already uses "." as decimal separator.
+    #toAttributeValue(text: string): BigNumber {
+        if (String.isNullOrEmpty(text))
+            return null;
+
+        const value = new BigNumber(text);
+        return this.#isPercent() ? value.shiftedBy(-2) : value;
     }
 
     #normalize(value: string): string {
