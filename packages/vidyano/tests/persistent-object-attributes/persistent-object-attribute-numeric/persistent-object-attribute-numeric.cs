@@ -33,6 +33,11 @@ builder.AddVidyanoMinimal<MockContext>(vidyano => vidyano
         // Configure Weight with unit after
         var decimalWeight = po.GetOrCreateAttribute(nameof(Mock_Attribute.DecimalWeight));
         decimalWeight.DataTypeHints = "DisplayFormat={0:0.#} kg";
+
+        // Configure percent formats: the stored fraction is edited as a percent
+        po.GetOrCreateAttribute(nameof(Mock_Attribute.DecimalPercent)).DataTypeHints = "DisplayFormat={0:P2}";
+        po.GetOrCreateAttribute(nameof(Mock_Attribute.NullableDecimalPercent)).DataTypeHints = "DisplayFormat={0:p}";
+        po.GetOrCreateAttribute(nameof(Mock_Attribute.DecimalPercentWithUnit)).DataTypeHints = "DisplayFormat={0:P0} pct";
     })
 );
 
@@ -114,4 +119,10 @@ public class Mock_Attribute
     public Decimal DecimalCurrency { get; set; } = 99.99M;
 
     public Decimal DecimalWeight { get; set; } = 75.5M;
+
+    public Decimal DecimalPercent { get; set; } = 0.5M;
+
+    public Decimal? NullableDecimalPercent { get; set; } = 0.07M;
+
+    public Decimal DecimalPercentWithUnit { get; set; } = 0.25M;
 }
